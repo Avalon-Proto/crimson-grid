@@ -14,7 +14,7 @@
 	// Who owns this phone on initialization?
 	var/datum/weakref/owner_weakref
 	// There's a radio in my phone that calls me stud muffin.
-	var/obj/item/radio/phone_radio
+	var/obj/item/radio/vampire/phone_radio
 	// Cooldown for the phone call sound.
 	COOLDOWN_DECLARE(ringer_cooldown)
 	// Contacts the phone has saved.
@@ -62,7 +62,6 @@
 	var/list/conversations = list()
 	var/current_viewed_conversation = null
 	var/phone_background = ""
-	var/custom_background = null // ori's request to add a custom background URL
 	var/endpost_username = null //username for the endpost app
 
 /obj/item/smartphone/Initialize(mapload)
@@ -78,12 +77,11 @@
 	irc_channel = new()
 	wiki_book = new()
 	become_hearing_sensitive(ROUNDSTART_TRAIT)
-	RegisterSignal(src, COMSIG_MOVABLE_HEAR, PROC_REF(handle_hearing))
-	AddComponent(/datum/component/violation_observer, FALSE)
 	phone_background = "BG_[rand(1,18)]" // pick a random phone background when spawned
 
-/obj/item/smartphone/proc/update_initialized_contacts()
-	var/mob/living/carbon/owner = owner_weakref.resolve()
+/obj/item/smartphone/proc/update_initialized_contacts(mob/living/carbon/owner, client/owner_client)
+	owner_weakref = WEAKREF(owner)
+	var/contact_name = owner_client?.prefs?.read_preference(/datum/preference/text/phone_contact_name) || owner?.real_name // Allows setting a custom contact name
 	if(LAZYLEN(contact_networks_pre_init))
 		LAZYINITLIST(contact_networks)
 		for(var/list/contact_network_info as anything in contact_networks_pre_init)
@@ -97,16 +95,21 @@
 			var/datum/contact_network/contact_network = new(network_contacts, our_role)
 			contact_networks += contact_network
 
-			var/datum/contact/our_contact = new(owner.real_name, sim_card.phone_number, our_role, WEAKREF(src))
+			var/datum/contact/our_contact = new(contact_name, sim_card.phone_number, our_role, WEAKREF(src))
 			network_contacts |= our_contact
 
 	for(var/obj/item/smartphone/P as anything in GLOB.phones_list)
 		P.update_contacts()
 
 	if(important_contact_of && owner && sim_card.phone_number)
-		GLOB.important_contacts[important_contact_of] = new /datum/phonecontact(owner.real_name, sim_card.phone_number)
+		GLOB.important_contacts[important_contact_of] = new /datum/phonecontact(contact_name, sim_card.phone_number)
+
+	var/name_pref = owner_client?.prefs?.read_preference(/datum/preference/text/phone_published_name)
+	if(name_pref)
+		publish_number(owner, name_pref, save = FALSE)
 
 /obj/item/smartphone/Destroy(force)
+	unpublish_number()
 	SEND_SIGNAL(src, COMSIG_ALL_MASQUERADE_REINFORCE)
 	GLOB.phones_list -= src
 	for(var/datum/contact_network/contact_network as anything in contact_networks)
@@ -114,12 +117,11 @@
 			if(our_contact.number == sim_card.phone_number)
 				contact_network.contacts -= our_contact
 
-	remove_shared_particles(/particles/phone_ringing, delete_on_empty = FALSE)
+	remove_shared_particles("phone_ringing", delete_on_empty = FALSE)
 
 	lose_hearing_sensitivity(ROUNDSTART_TRAIT)
 	UnregisterSignal(src, COMSIG_MOVABLE_HEAR)
 	if(sim_card)
-		sim_card.phone_weakref = null
 		QDEL_NULL(sim_card)
 	if(phone_radio)
 		QDEL_NULL(phone_radio.keyslot)
@@ -325,6 +327,21 @@
 
 	var/mob/user = ui.user
 
+	// CRIMSON GRID ADDITION START - normal taps!!
+	if(COOLDOWN_FINISHED(src, tap_sound_cooldown))
+		var/static/list/ignored_actions_for_clicksound = list(
+			"terminal_sound",
+			"keyboard_click",
+			"viewing_newscaster_channel"
+		)
+
+		if(!(action in ignored_actions_for_clicksound) && ringer)
+			playsound(loc, 'modular_vcg/master_files/sounds/item/smartphone/aosp/Effect_Tick.ogg', 10, FALSE)
+			COOLDOWN_START(src, tap_sound_cooldown, 0.1 SECONDS)
+		if(action == "clicksound")
+			return
+	// CRIMSON GRID ADDITION END - normal taps!!
+
 	var/passed_number = params["number"]
 	switch(action)
 		if("call")
@@ -350,11 +367,11 @@
 			return TRUE
 
 		if("publish_number")
-			to_chat(user, span_notice("This text will represent you in the phonebook. example: Jane Doe | Anarchy Rose Manager"))
-			var/name = tgui_input_text(user, "Phonebook Name", "Publish Number", max_length = MAX_MESSAGE_LEN)
+			var/name = tgui_input_text(user, "What name will represent you in the phonebook. Example: Jane Doe | Anarchy Rose Manager", "Publish Number", max_length = MAX_MESSAGE_LEN)
 			if(!name)
-				to_chat(user, span_danger("You must input text to publish your number."))
+				to_chat(user, span_danger("You must enter a name to be published under."))
 				return
+			var/make_persistent = tgui_alert(user, "Do you want to make this number persistent between rounds? If one is already persistent for this character, this will override it.", "Number Persistence", list("Yes", "No"))
 			if(!sim_card)
 				to_chat(user, span_danger("You must insert a SIM card to publish your number."))
 				return
@@ -362,30 +379,41 @@
 				if(SSphones.published_phone_numbers[contact] == sim_card.phone_number)
 					to_chat(user, span_danger("Error: This number is already published."))
 					return TRUE
-			SSphones.published_phone_numbers[name] = sim_card.phone_number
-			to_chat(user, span_notice("Your number is now published."))
-			sim_card.published = TRUE
-			sim_card.published_name = name
-			log_phone("[key_name(user)] published their number ([name])/[sim_card.phone_number] to the phonebook.")
+			publish_number(user, name, save = (make_persistent == "Yes"))
 			return TRUE
 
 		if("unpublish_number")
 			for(var/contact in SSphones.published_phone_numbers)
 				if(SSphones.published_phone_numbers[contact] != sim_card.phone_number)
 					continue
-				log_phone("[key_name(user)] unpublished their number ([contact])/[sim_card.phone_number] from the phonebook.")
-				SSphones.published_phone_numbers -= contact
-				sim_card.published = FALSE
-				sim_card.published_name = null
-				to_chat(user, span_notice("Your number is now unpublished."))
+				var/make_persistent = FALSE
+				var/mob/living/carbon/owner = owner_weakref?.resolve()
+				var/name_pref = owner.client?.prefs?.read_preference(/datum/preference/text/phone_published_name)
+				if(name_pref)
+					make_persistent = tgui_alert(user, "Do you want to remove this as a persistent number?", "Number Persistence", list("Remove persistently", "Just for today"))
+				unpublish_number(user, contact, save = (make_persistent == "Remove persistently"))
 				return TRUE
 
+		// ori's request to add a custom background URL
 		if("custom_background")
+			// CRIMSON EDIT START
+			if(!user.client?.is_donator())
+				var/patreon_link = CONFIG_GET(string/patreon_link)
+				var/twitch_link = CONFIG_GET(string/twitch_link)
+				var/notice = "This is a donator exclusive feature. You may only be able to set a background if you are a " + \
+					"[patreon_link ? "<a href='[patreon_link]'>": ""]Patreon supporter[patreon_link ? "</a>": ""] or " + \
+					"[twitch_link ? "<a href='[twitch_link]'>": ""]Twitch subscriber[twitch_link ? "</a>": ""]."
+				to_chat(user, span_notice(notice))
+				return
+			// CRIMSON EDIT END
 			to_chat(user, span_danger("Do NOT use images that can be considered offensive or obscene, or that contain references to something that happened after the year [CURRENT_STATION_YEAR]. Recommended image dimensions: 400x600 "))
-			custom_background = tgui_input_text(user, "Input background image URL", "Custom Background")
+			var/custom_background = tgui_input_text(user, "Input background image URL", "Custom Background")
 			if(!custom_background)
 				to_chat(user, span_danger("You must input a URL to set a custom background."))
 				return
+			if(!validate_allowed_image_url(user, custom_background))
+				return FALSE
+
 			phone_background = custom_background
 			log_phone("[key_name(user)] set a custom background image on [src]: [custom_background]")
 			return TRUE
@@ -491,7 +519,7 @@
 			ringer = !ringer
 			balloon_alert(user, "ringer [ringer ? "on" : "off"]!")
 			if(!ringer)
-				remove_shared_particles(/particles/phone_ringing, delete_on_empty = FALSE)
+				remove_shared_particles("phone_ringing", delete_on_empty = FALSE)
 			return TRUE
 
 		if("vibration")
@@ -559,10 +587,30 @@
 			return TRUE
 
 		if("keyboard_click")
+			/* //CRIMSON EDIT REMOVAL START
 			if(ringer)
 				playsound(loc, 'modular_darkpack/modules/phones/sounds/keyboard_click.ogg', 75, TRUE)
-			return TRUE
+			*/ // CRIMSON EDIT REMOVAL END
+			// CRIMSON EDIT ADDITION START
+			if(!ringer)
+				return TRUE
+			var/key_action = params["sound"]
+			var/static/alist/sound_map = alist(
+				"del" = 'modular_vcg/master_files/sounds/item/smartphone/aosp/KeypressDelete.ogg',
+				"ret" = 'modular_vcg/master_files/sounds/item/smartphone/aosp/KeypressReturn.ogg',
+				"spb" = 'modular_vcg/master_files/sounds/item/smartphone/aosp/KeypressSpacebar.ogg',
+			)
+			var/sound_to_play
+			if(!key_action)
+				sound_to_play = 'modular_vcg/master_files/sounds/item/smartphone/aosp/KeypressStandard.ogg'
+			else if(key_action in sound_map)
+				sound_to_play = sound_map[key_action]
+			else
+				sound_to_play = 'modular_vcg/master_files/sounds/item/smartphone/aosp/KeypressInvalid.ogg'
 
+			playsound(loc, sound_to_play, 35, FALSE)
+			// CRIMSON EDIT ADDITION END
+			return TRUE
 		if("send_message")
 			var/contact_number = params["contact_number"]
 			var/message_text = params["message_text"]
@@ -574,6 +622,35 @@
 			return TRUE
 
 	return FALSE
+
+/obj/item/smartphone/proc/publish_number(mob/user, sim_name, save = FALSE)
+	SSphones.published_phone_numbers[sim_name] = sim_card.phone_number
+	to_chat(user, span_notice("Your number is now published."))
+	sim_card.published = TRUE
+	sim_card.published_name = sim_name
+	var/mob/living/carbon/human/owner = owner_weakref?.resolve()
+	if(save && owner && owner.client?.prefs)
+		log_phone("[key_name(user)] published their number ([sim_name])/[sim_card.phone_number] to the persistent phonebook.")
+		owner.write_preference_midround(/datum/preference/text/phone_published_name, sim_name)
+
+/obj/item/smartphone/proc/unpublish_number(mob/user, contact, save = FALSE)
+	if(isnull(contact))
+		for(var/published_contact in SSphones.published_phone_numbers)
+			if(SSphones.published_phone_numbers[published_contact] == sim_card.phone_number)
+				contact = sim_card.published_name
+				break
+		if(isnull(contact))
+			return
+	SSphones.published_phone_numbers -= contact
+	sim_card.published = FALSE
+	sim_card.published_name = null
+	if(user)
+		to_chat(user, span_notice("Your number is now unpublished."))
+	var/mob/living/carbon/human/owner = owner_weakref?.resolve()
+	var/name_pref = owner.client?.prefs?.read_preference(/datum/preference/text/phone_published_name)
+	if(save && owner && name_pref)
+		log_phone("[key_name(user)] unpublished their number ([contact])/[sim_card.phone_number] from the persistent phonebook.")
+		owner.write_preference_midround(/datum/preference/text/phone_published_name, null)
 
 /obj/item/smartphone/proc/get_conversation(contact_number)
 	for(var/datum/phone_conversation/convo in conversations)
@@ -607,7 +684,7 @@
 
 //stuff to do after a text is received
 /obj/item/smartphone/proc/after_text_received(contact_name, message_text)
-	// This should support having your notifiactions set to hidden to not show detials without opening the app.
+	// This should support having your notifications set to hidden to not show details without opening the app.
 	receive_notification("Message+", contact_name, message_text)
 
 /obj/item/smartphone/proc/format_conversation(contact_number)

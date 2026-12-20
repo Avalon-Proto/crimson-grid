@@ -9,6 +9,8 @@
 	network = list(CAMERANET_NETWORK_THUNDERDOME)
 	density = FALSE
 	circuit = null
+	breakable_without_circuit = TRUE
+	armor_type = /obj/machinery/status_display::armor_type
 	light_power = 0
 	/// The kind of wallframe that this telescreen drops
 	var/frame_type = /obj/item/wallframe/telescreen
@@ -17,6 +19,7 @@
 
 /obj/machinery/computer/security/telescreen/Initialize(mapload)
 	. = ..()
+	AddElement(/datum/element/weld_repairable)
 	if(mapload)
 		find_and_mount_on_atom()
 
@@ -32,12 +35,6 @@
 /obj/machinery/computer/security/telescreen/on_deconstruction(disassembled)
 	new frame_type(loc)
 
-/obj/machinery/computer/security/telescreen/update_icon_state()
-	icon_state = initial(icon_state)
-	if(machine_stat & BROKEN)
-		icon_state += "b"
-	return ..()
-
 /obj/machinery/computer/security/telescreen/entertainment
 	name = "entertainment monitor"
 	desc = "Damn, they better have the /tg/ channel on these things."
@@ -49,6 +46,7 @@
 	circuit = null
 	interaction_flags_atom = INTERACT_ATOM_UI_INTERACT | INTERACT_ATOM_NO_FINGERPRINT_INTERACT | INTERACT_ATOM_NO_FINGERPRINT_ATTACK_HAND | INTERACT_MACHINE_REQUIRES_SIGHT
 	frame_type = /obj/item/wallframe/telescreen/entertainment
+	skill_dots_minimum = 0 // CRIMSON GRID ADDITION - tv isn't some advanced tech, anyone should be able to watch it
 	/// Virtual radio inside of the entertainment monitor to broadcast audio
 	var/obj/item/radio/entertainment/speakers/speakers
 	var/icon_state_off = "entertainment_blank"
@@ -152,7 +150,7 @@ MAPPING_DIRECTIONAL_HELPERS(/obj/machinery/computer/security/telescreen/entertai
 	else
 		icon_screen = icon_state_off
 	update_appearance(UPDATE_OVERLAYS)
-	if(announcement)
+	if(announcement && is_operational)
 		say(announcement)
 
 /// Adds a camera network ID to the entertainment monitor, and turns off the monitor if network list is empty

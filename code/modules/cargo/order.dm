@@ -98,8 +98,10 @@
 	var/cost = pack.get_cost()
 	if(applied_coupon) //apply discount price
 		cost *= (1 - applied_coupon.discount_pct_off)
-	if(paying_account?.add_to_accounts && !(pack.order_flags & ORDER_GOODY)) //privately purchased and not a goody means 1.1x the cost
-		cost *= 1.1
+	if(pack.order_flags & ORDER_GOODY)
+		cost *= (paying_account?.goody_order_cost_modifier || 1.0)
+	else
+		cost *= (paying_account?.private_order_cost_modifier || 1.0)
 	return round(cost)
 
 /datum/supply_order/proc/generateRequisition(turf/T)
@@ -164,6 +166,7 @@
 
 	manifest_paper.add_raw_text(manifest_text)
 
+	/* CRIMSON EDIT REMOVAL START - No More Missing Cargo
 	if(manifest_paper.errors & MANIFEST_ERROR_ITEM)
 		if(HAS_TRAIT(container, TRAIT_NO_MISSING_ITEM_ERROR))
 			manifest_paper.errors &= ~MANIFEST_ERROR_ITEM
@@ -171,6 +174,7 @@
 			var/lost = max(round(container.contents.len / 10), 1)
 			while(--lost >= 0)
 				qdel(pick(container.contents))
+	*/ // CRIMSON EDIT REMOVAL END - No More Missing Cargo
 
 	manifest_paper.update_appearance()
 	manifest_paper.forceMove(container)

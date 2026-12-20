@@ -1,6 +1,11 @@
 /datum/quirk/darkpack/monstrous
 	name = "Monstrous"
-	desc = "Your physical form was twisted and reflects your beastly state openly, clearly not of natural source to any who lay eyes upon it. You barely recognize yourself in the mirror as you look more like a savage monster than human. Your appearance rating must always be zero, and your appearance violates the Masquerade, meaning you must always wear a mask in public. Nosferatu and other bloodlines whose appearance start at zero cannot take this flaw."
+	desc = {"Your physical form was twisted and reflects your beastly state openly, clearly not of
+			natural source to any who lay eyes upon it. You barely recognize yourself in the mirror
+			as you look more like a savage monster than human. Your appearance rating must always
+			be zero, and your appearance violates the Masquerade, meaning you must always wear a
+			mask in public. Nosferatu and other bloodlines whose appearance start at zero cannot
+			take this flaw."}
 	value = -3
 	mob_trait = TRAIT_MONSTROUS
 	gain_text = span_notice("Your physical form is corrupted, taking a horrific appearance...")
@@ -10,6 +15,7 @@
 	icon = FA_ICON_FACE_ANGRY
 	failure_message = "Your appearance softens, as though a great weight is lifted - you may bare your face again."
 	quirk_flags = QUIRK_CHANGES_APPEARANCE
+	quirk_flags = QUIRK_HIDE_FROM_SCAN //CRIMSON GRID EDIT ADD | PR: MAKE MEDICAL RECORDS NOT MASQ BREACHY | CHANGE: ADDED THIS TO PREVENT IT FROM BEING SEEN IN COMS
 
 /datum/quirk/darkpack/monstrous/add(client/client_source)
 	var/mob/living/carbon/human/human_holder = astype(quirk_holder)

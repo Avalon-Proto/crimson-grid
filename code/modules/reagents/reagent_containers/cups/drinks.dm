@@ -79,6 +79,7 @@
 /obj/item/reagent_containers/cup/glass/trophy/gold_cup/Initialize(mapload)
 	. = ..()
 	AddElement(/datum/element/cuffable_item) //closed handles
+	AddComponent(/datum/component/selling, 300, "trophy", TRUE) // CRIMSON EDIT ADD - Sell Valuables
 
 /obj/item/reagent_containers/cup/glass/trophy/silver_cup
 	name = "silver cup"
@@ -118,6 +119,7 @@
 	desc = "Careful, the beverage you're about to enjoy is extremely hot."
 	icon = 'icons/obj/drinks/coffee.dmi'
 	icon_state = "coffee"
+	inhand_icon_state = "coffee"
 	base_icon_state = "coffee"
 	list_reagents = list(/datum/reagent/consumable/coffee = 30)
 	resistance_flags = FREEZE_PROOF
@@ -250,7 +252,7 @@
 	var/mutable_appearance/cap_overlay
 	var/flip_chance = 10
 	custom_price = PAYCHECK_LOWER * 0.8
-	reagent_container_liquid_sound = SFX_PLASTIC_BOTTLE_LIQUID_SLOSH
+	reagent_container_liquid_sound = /datum/sound_effect/plastic_bottle_liquid_slosh
 
 /obj/item/reagent_containers/cup/glass/waterbottle/Initialize(mapload)
 	cap_overlay = mutable_appearance(cap_icon, cap_icon_state)
