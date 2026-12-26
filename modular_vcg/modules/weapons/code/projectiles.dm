@@ -163,13 +163,13 @@
 // 5.56mm
 
 /obj/projectile/bullet/darkpack/vamp556mm
-	damage = 40
+	damage = 44
 	armour_penetration = 33
 	exposed_wound_bonus = -10
 	wound_bonus = 5
 
 /obj/projectile/bullet/darkpack/vamp556mm/ap
-	damage = 30
+	damage = 32
 	armour_penetration = 50
 	exposed_wound_bonus = -20
 	wound_bonus = 0
@@ -228,19 +228,19 @@
 // 7.62x51mm
 
 /obj/projectile/bullet/darkpack/vamp762x51mm
-	damage = 44
+	damage = 52
 	armour_penetration = 45
 	exposed_wound_bonus = -5
 	wound_bonus = 10
 
 /obj/projectile/bullet/darkpack/vamp762x51mm/ap
-	damage = 35
+	damage = 43
 	armour_penetration = 55
 	exposed_wound_bonus = -15
 	wound_bonus = 5
 
 /obj/projectile/bullet/darkpack/vamp762x51mm/hp
-	damage = 50
+	damage = 56
 	armour_penetration = 10
 	exposed_wound_bonus = 20
 	wound_bonus = 15
